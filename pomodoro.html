@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f0f14;
+    color: #e0e0e0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 40px;
+    border-radius: 24px;
+    background: #1a1a24;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.05);
+  }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 32px;
+    background: #12121a;
+    border-radius: 12px;
+    padding: 4px;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 10px 20px;
+    border: none;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    color: #888;
+    background: transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .tab.active {
+    background: #2a2a3a;
+    color: #fff;
+  }
+
+  .tab:hover:not(.active) { color: #bbb; }
+
+  .timer-wrapper {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    margin: 0 auto 32px;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: #252535;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke-linecap: round;
+    transform: rotate(-90deg);
+    transform-origin: center;
+    transition: stroke-dashoffset 0.3s linear;
+  }
+
+  .ring-progress.work { stroke: #ff6b6b; }
+  .ring-progress.break { stroke: #51cf66; }
+
+  .time-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 64px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+    color: #fff;
+  }
+
+  .status-label {
+    position: absolute;
+    top: 38%; left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    color: #888;
+  }
+
+  .time-display.has-status { top: 56%; }
+
+  .controls {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+
+  .btn {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: none;
+    cursor: pointer;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    background: #252535;
+    color: #e0e0e0;
+  }
+
+  .btn:hover { background: #30304a; transform: scale(1.05); }
+  .btn:active { transform: scale(0.95); }
+
+  .btn-start {
+    width: 64px; height: 64px;
+    background: #ff6b6b;
+    color: #fff;
+    font-size: 24px;
+  }
+  .btn-start:hover { background: #ff8787; }
+  .btn-start.running { background: #ffd43b; color: #1a1a24; }
+  .btn-start.running:hover { background: #ffe066; }
+
+  .session-info {
+    display: flex;
+    gap: 24px;
+    justify-content: center;
+    font-size: 13px;
+    color: #666;
+  }
+
+  .session-info span { color: #aaa; font-weight: 600; }
+
+  .settings-row {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin-top: 20px;
+  }
+
+  .setting {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .setting label {
+    font-size: 11px;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .setting input {
+    width: 60px;
+    padding: 6px 8px;
+    border: 1px solid #333;
+    border-radius: 6px;
+    background: #12121a;
+    color: #e0e0e0;
+    text-align: center;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .setting input:focus { outline: none; border-color: #555; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" data-mode="work">🍅 专注</button>
+    <button class="tab" data-mode="break">☕ 休息</button>
+  </div>
+
+  <div class="timer-wrapper">
+    <svg width="280" height="280" viewBox="0 0 280 280">
+      <circle class="ring-bg" cx="140" cy="140" r="125" stroke-width="8"/>
+      <circle class="ring-progress work" id="ring" cx="140" cy="140" r="125" stroke-width="8"/>
+    </svg>
+    <div class="status-label" id="statusLabel">专注中</div>
+    <div class="time-display has-status" id="timeDisplay">25:00</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="btnReset" title="重置">↺</button>
+    <button class="btn btn-start" id="btnStart" title="开始">▶</button>
+    <button class="btn" id="btnSkip" title="跳过">⏭</button>
+  </div>
+
+  <div class="session-info">
+    <div>已完成 <span id="sessionCount">0</span> 个番茄</div>
+  </div>
+
+  <div class="settings-row">
+    <div class="setting">
+      <label>专注</label>
+      <input type="number" id="workMinutes" value="25" min="1" max="60">
+    </div>
+    <div class="setting">
+      <label>休息</label>
+      <input type="number" id="breakMinutes" value="5" min="1" max="30">
+    </div>
+  </div>
+</div>
+
+<script>
+  const RING_RADIUS = 125;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+  const ring = document.getElementById('ring');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const statusLabel = document.getElementById('statusLabel');
+  const btnStart = document.getElementById('btnStart');
+  const btnReset = document.getElementById('btnReset');
+  const btnSkip = document.getElementById('btnSkip');
+  const sessionCount = document.getElementById('sessionCount');
+  const workInput = document.getElementById('workMinutes');
+  const breakInput = document.getElementById('breakMinutes');
+  const tabs = document.querySelectorAll('.tab');
+
+  ring.style.strokeDasharray = RING_CIRCUMFERENCE;
+  ring.style.strokeDashoffset = '0';
+
+  let mode = 'work';
+  let totalSeconds = 25 * 60;
+  let remaining = totalSeconds;
+  let timerId = null;
+  let sessions = 0;
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  function updateDisplay() {
+    timeDisplay.textContent = formatTime(remaining);
+    const progress = remaining / totalSeconds;
+    ring.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - progress);
+    document.title = `${formatTime(remaining)} - 番茄钟`;
+  }
+
+  function setMode(newMode) {
+    mode = newMode;
+    tabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+
+    const minutes = mode === 'work'
+      ? parseInt(workInput.value) || 25
+      : parseInt(breakInput.value) || 5;
+
+    totalSeconds = minutes * 60;
+    remaining = totalSeconds;
+
+    ring.className = 'ring-progress ' + mode;
+    statusLabel.textContent = mode === 'work' ? '专注中' : '休息中';
+    btnStart.className = 'btn btn-start';
+    btnStart.textContent = '▶';
+
+    clearInterval(timerId);
+    timerId = null;
+    updateDisplay();
+  }
+
+  function toggleTimer() {
+    if (timerId) {
+      pauseTimer();
+    } else {
+      startTimer();
+    }
+  }
+
+  function startTimer() {
+    timerId = setInterval(() => {
+      remaining--;
+      updateDisplay();
+
+      if (remaining <= 0) {
+        clearInterval(timerId);
+        timerId = null;
+        playChime();
+        onComplete();
+      }
+    }, 1000);
+
+    btnStart.textContent = '⏸';
+    btnStart.classList.add('running');
+  }
+
+  function pauseTimer() {
+    clearInterval(timerId);
+    timerId = null;
+    btnStart.textContent = '▶';
+    btnStart.classList.remove('running');
+  }
+
+  function resetTimer() {
+    const minutes = mode === 'work'
+      ? parseInt(workInput.value) || 25
+      : parseInt(breakInput.value) || 5;
+
+    totalSeconds = minutes * 60;
+    remaining = totalSeconds;
+
+    clearInterval(timerId);
+    timerId = null;
+    btnStart.textContent = '▶';
+    btnStart.classList.remove('running');
+    updateDisplay();
+  }
+
+  function onComplete() {
+    btnStart.textContent = '▶';
+    btnStart.classList.remove('running');
+
+    if (mode === 'work') {
+      sessions++;
+      sessionCount.textContent = sessions;
+    }
+
+    // Auto-switch mode
+    const nextMode = mode === 'work' ? 'break' : 'work';
+    setMode(nextMode);
+
+    // Auto-start next session
+    startTimer();
+  }
+
+  function playChime() {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    // Simple pleasant chord: C E G (major triad)
+    const frequencies = [523.25, 659.25, 783.99];
+    frequencies.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.1);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.1 + 0.8);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.1);
+      osc.stop(ctx.currentTime + i * 0.1 + 0.8);
+    });
+  }
+
+  // Event listeners
+  btnStart.addEventListener('click', toggleTimer);
+  btnReset.addEventListener('click', resetTimer);
+  btnSkip.addEventListener('click', () => {
+    if (timerId) clearInterval(timerId);
+    timerId = null;
+    onComplete();
+  });
+
+  tabs.forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (timerId) clearInterval(timerId);
+      timerId = null;
+      setMode(tab.dataset.mode);
+    });
+  });
+
+  workInput.addEventListener('change', () => {
+    if (mode === 'work') resetTimer();
+  });
+
+  breakInput.addEventListener('change', () => {
+    if (mode === 'break') resetTimer();
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      toggleTimer();
+    } else if (e.code === 'KeyR') {
+      resetTimer();
+    } else if (e.code === 'KeyS') {
+      if (timerId) clearInterval(timerId);
+      timerId = null;
+      onComplete();
+    }
+  });
+
+  // Init ring
+  updateDisplay();
+</script>
+</body>
+</html>
